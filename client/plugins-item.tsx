@@ -8,6 +8,7 @@ import {
   checkPluginsRpc,
   type OperationKind,
   type PluginEntry,
+  pluginsChangesRpc,
   pluginsStateRpc,
   preferences,
   updatePluginsRpc,
@@ -17,10 +18,8 @@ import { buildStatusIcons, rowStatus, updateText } from "./plugin-status";
 import { PLUGINS_QUERY_KEY } from "./query-keys";
 import { SectionHeader } from "./section-header";
 
-// Catches plugins installed or removed elsewhere and repositories pulled in a terminal
-const IDLE_POLL_INTERVAL_MS = 60_000;
-// While a check or update runs, so rows follow its progress
-const BUSY_POLL_INTERVAL_MS = 1_000;
+// After a failed long-poll, such as while the plugin restarts
+const CHANGE_RETRY_MS = 2_000;
 const TRAILING_ICON_SIZE = 14;
 const HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
 const TOAST_DURATION_MS = 5_000;
@@ -32,6 +31,7 @@ const ERROR_TOAST_DURATION_MS = 8_000;
  */
 export function PluginsItem({ theme, layout, openPopover }: PluginSidebarItemProps) {
   const getState = useRpc(pluginsStateRpc);
+  const waitForChanges = useRpc(pluginsChangesRpc);
   const startCheck = useRpc(checkPluginsRpc);
   const startUpdate = useRpc(updatePluginsRpc);
   const queryClient = useQueryClient();
@@ -43,13 +43,35 @@ export function PluginsItem({ theme, layout, openPopover }: PluginSidebarItemPro
   const state = useQuery({
     queryKey: PLUGINS_QUERY_KEY,
     queryFn: () => getState({}),
-    refetchInterval: (query) =>
-      query.state.data?.operations.some((operation) => operation.state !== "done")
-        ? BUSY_POLL_INTERVAL_MS
-        : IDLE_POLL_INTERVAL_MS,
   });
   const statusIcons = useMemo(() => buildStatusIcons(theme), [theme]);
   const data = state.data;
+
+  // The server answers this long-poll when the list, a repository, omp, or an operation's progress
+  // changes; the state is then read again
+  useEffect(() => {
+    let stopped = false;
+    void (async () => {
+      let version: number | null = null;
+      while (!stopped) {
+        try {
+          const result = await waitForChanges({ version });
+          if (stopped) return;
+          // The first answer only establishes the version
+          if (version !== null && result.version !== version) {
+            await queryClient.invalidateQueries({ queryKey: PLUGINS_QUERY_KEY });
+          }
+          version = result.version;
+        } catch {
+          if (stopped) return;
+          await new Promise((resolve) => setTimeout(resolve, CHANGE_RETRY_MS));
+        }
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [waitForChanges, queryClient]);
 
   useEffect(() => {
     for (const operation of data?.operations ?? []) {

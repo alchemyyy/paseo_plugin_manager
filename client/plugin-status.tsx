@@ -21,7 +21,9 @@ export function rowStatus(plugin: PluginEntry): RowStatus {
   if (plugin.problem !== null) return "problem";
   if (plugin.updateAvailable) return "update";
   const tracked =
-    (plugin.source === "git" && plugin.git?.upstream != null) || (plugin.source === "managed" && plugin.managed !== null);
+    (plugin.source === "git" && plugin.git?.upstream != null) ||
+    (plugin.source === "managed" && plugin.managed !== null) ||
+    (plugin.source === "omp" && plugin.checkedAt !== null && plugin.note === null);
   return tracked ? "current" : "untracked";
 }
 
@@ -40,8 +42,9 @@ export function statusColor(theme: PluginTheme, status: RowStatus): string {
   }
 }
 
-/** "3 new commits" for a Git checkout; Paseo-managed installs report no commit count */
+/** "3 new commits" for a Git checkout, the offered version for omp; Paseo-managed installs report no commit count */
 export function updateText(plugin: PluginEntry): string {
+  if (plugin.source === "omp" && plugin.managed?.latest) return `${plugin.managed.latest} available`;
   const behind = plugin.git?.behind ?? 0;
   if (behind === 0) return "update available";
   return `${behind} new commit${behind === 1 ? "" : "s"}`;

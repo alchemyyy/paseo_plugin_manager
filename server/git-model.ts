@@ -1,4 +1,24 @@
-import type { Commit } from "../shared/contracts";
+import type { Commit, GitState } from "../shared/contracts";
+
+/** Files directly in a worktree's git directory whose writes move HEAD or change the index */
+export const WORKTREE_GIT_FILES: ReadonlySet<string> = new Set(["HEAD", "index"]);
+/** Files directly in a repository's common git directory: refs packed by gc, and upstream settings */
+export const SHARED_GIT_FILES: ReadonlySet<string> = new Set(["packed-refs", "config"]);
+
+/**
+ * Whether a write in a repository's `refs` directory (`filename` relative to it) can change what
+ * the last inspection reported: the loose ref of its branch or of its upstream, which is a remote
+ * branch, or a local one for an upstream in the same repository. Lock files only precede the
+ * rename seen next; without a known state, or a file name, any ref counts.
+ */
+export function isWatchedRef(filename: string | null, state: GitState | null): boolean {
+  if (filename === null) return true;
+  const name = filename.replace(/\\/g, "/");
+  if (name.endsWith(".lock")) return false;
+  if (state === null) return true;
+  if (state.branch !== null && name === `heads/${state.branch}`) return true;
+  return state.upstream !== null && (name === `remotes/${state.upstream}` || name === `heads/${state.upstream}`);
+}
 
 /** What `git status --porcelain=v2 --branch` says about the checked-out branch and the work tree */
 export interface BranchStatus {

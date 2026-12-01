@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dependencyFilesChanged, parseBranchStatus, parseCommits } from "./git-model.ts";
+import type { GitState } from "../shared/contracts.ts";
+import { dependencyFilesChanged, isWatchedRef, parseBranchStatus, parseCommits } from "./git-model.ts";
 
 test("parseBranchStatus reads the branch, its upstream counts, and tracked changes", () => {
   const status = parseBranchStatus(
@@ -63,4 +64,26 @@ test("dependencyFilesChanged matches Windows paths across separators and letter 
     true,
   );
   assert.equal(dependencyFilesChanged(["Plugin/Package.json"], "/work/repo", "/work/repo/plugin", "linux"), false);
+});
+
+test("Only the loose refs of the inspected branch and its upstream count, never their lock files", () => {
+  const state: GitState = {
+    root: "/r",
+    branch: "feature/x",
+    upstream: "origin/feature/x",
+    upstreamGone: false,
+    head: "abc",
+    ahead: 0,
+    behind: 0,
+    changedFiles: 0,
+    incoming: [],
+  };
+  assert.equal(isWatchedRef("heads\\feature\\x", state), true);
+  assert.equal(isWatchedRef("remotes/origin/feature/x", state), true);
+  assert.equal(isWatchedRef("remotes/origin/feature/x.lock", state), false);
+  assert.equal(isWatchedRef("heads/main", state), false);
+  assert.equal(isWatchedRef("tags/v1", state), false);
+  assert.equal(isWatchedRef(null, state), true);
+  assert.equal(isWatchedRef("heads/main", null), true);
+  assert.equal(isWatchedRef("heads/main", { ...state, branch: "feature/x", upstream: "main" }), true);
 });

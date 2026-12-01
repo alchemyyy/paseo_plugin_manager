@@ -21,15 +21,26 @@ export function createGit(): GitTool {
     runCommand("git", args, { label: `git ${args[0]}`, cwd, env, timeoutMs, shell: false });
 
   return {
-    async findRoot(directory) {
+    async locate(directory) {
       if (!existsSync(directory)) throw new Error(`The plugin folder ${directory} does not exist`);
+      let output: string;
       try {
-        const root = (await git(directory, ["rev-parse", "--show-toplevel"])).trim();
-        return root === "" ? null : path.resolve(root);
+        output = await git(directory, [
+          "rev-parse",
+          "--path-format=absolute",
+          "--show-toplevel",
+          "--absolute-git-dir",
+          "--git-common-dir",
+        ]);
       } catch (error) {
         if (error instanceof CommandError && NOT_A_REPOSITORY.test(error.stderr)) return null;
         throw error;
       }
+      // One absolute path per option; anything else is no work tree
+      const lines = output.split(/\r?\n/).filter((line) => line.trim() !== "");
+      if (lines.length !== 3) return null;
+      const [root, gitDirectory, commonDirectory] = lines.map((line) => path.resolve(line.trim()));
+      return { root, gitDirectory, commonDirectory };
     },
 
     async inspect(root) {

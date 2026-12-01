@@ -13,10 +13,10 @@ export const preferences = defineSettings({
 
 /**
  * Where a plugin's updates come from: a directory install inside a Git work tree (fetch, then
- * fast-forward), a directory install outside Git (nothing to fetch), or an install Paseo cloned or
- * downloaded itself, which `paseo plugin update` owns.
+ * fast-forward), a directory install outside Git (nothing to fetch), an install Paseo cloned or
+ * downloaded itself, which `paseo plugin update` owns, or the omp CLI, which `omp update` owns.
  */
-export const PluginSourceSchema = z.enum(["git", "folder", "managed"]);
+export const PluginSourceSchema = z.enum(["git", "folder", "managed", "omp"]);
 export type PluginSource = z.infer<typeof PluginSourceSchema>;
 
 export const CommitSchema = z.object({ hash: z.string(), subject: z.string() });
@@ -59,8 +59,10 @@ export const PluginEntrySchema = z.object({
   loadError: z.string().nullable(),
   source: PluginSourceSchema,
   git: GitStateSchema.nullable(),
-  /** Paseo-managed installs: installed and latest revision from the last check */
+  /** Paseo-managed installs and omp: installed and latest revision or version from the last check */
   managed: z.object({ current: z.string().nullable(), latest: z.string().nullable() }).nullable(),
+  /** Why updates are not tracked here, such as omp kept up to date by a package manager */
+  note: z.string().nullable(),
   updateAvailable: z.boolean(),
   activity: ActivitySchema.nullable(),
   /** Why the last check or update of this plugin failed */
@@ -101,6 +103,17 @@ export const pluginsStateRpc = defineRpc({
   name: "plugins.state",
   input: z.object({}),
   output: PluginsStateSchema,
+});
+
+/**
+ * Long-poll: answers as soon as the server's change version differs from `version` (at once for
+ * null), or with the same version after 20 seconds. A new version means `plugins.state` changed:
+ * the plugin list, a repository, omp, or an operation's progress.
+ */
+export const pluginsChangesRpc = defineRpc({
+  name: "plugins.changes",
+  input: z.object({ version: z.number().int().nullable() }),
+  output: z.object({ version: z.number().int() }),
 });
 
 const OperationInputSchema = z.object({ pluginId: z.string().min(1).nullable() });

@@ -2,10 +2,11 @@ import type { OperationKind, SummaryVariant } from "../shared/contracts";
 
 /** What a check or update did to one plugin */
 export type Outcome =
-  | { kind: "available"; commits: number | null }
+  /** `version`: the version on offer, for installs versioned rather than tracked by commit */
+  | { kind: "available"; commits: number | null; version?: string }
   | { kind: "current" }
   | { kind: "untracked"; reason: string }
-  | { kind: "updated"; commits: number | null }
+  | { kind: "updated"; commits: number | null; version?: string }
   /** Nothing new to apply; Paseo reloaded the plugin from disk. `note` says why nothing was fetched */
   | { kind: "reloaded"; note: string | null }
   | { kind: "failed"; reason: string };
@@ -58,18 +59,19 @@ export function summarize(kind: OperationKind, single: boolean, outcomes: readon
 
 function summarizeOne(kind: OperationKind, { name, self, outcome }: PluginOutcome): Summary {
   switch (outcome.kind) {
-    case "available":
-      return {
-        message: `${name}: ${outcome.commits === null ? "update" : plural(outcome.commits, "new commit")} available`,
-        variant: "success",
-      };
+    case "available": {
+      let offer = outcome.commits === null ? "update" : plural(outcome.commits, "new commit");
+      if (outcome.version !== undefined) offer = outcome.version;
+      return { message: `${name}: ${offer} available`, variant: "success" };
+    }
     case "current":
       return { message: `${name} is up to date`, variant: "success" };
     case "untracked":
       return { message: `${name} ${outcome.reason}`, variant: "warning" };
     case "updated": {
-      const commits = outcome.commits === null ? "" : ` (${plural(outcome.commits, "commit")})`;
-      return { message: `Updated ${name}${commits}${self ? "; reloading it" : ""}`, variant: "success" };
+      let detail = outcome.commits === null ? "" : ` (${plural(outcome.commits, "commit")})`;
+      if (outcome.version !== undefined) detail = ` to ${outcome.version}`;
+      return { message: `Updated ${name}${detail}${self ? "; reloading it" : ""}`, variant: "success" };
     }
     case "reloaded":
       return {

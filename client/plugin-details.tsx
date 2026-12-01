@@ -7,6 +7,7 @@ const SOURCE_LABELS: Record<PluginSource, string> = {
   git: "Git checkout",
   folder: "Local folder",
   managed: "Installed by Paseo",
+  omp: "Updated with omp update",
 };
 const MAX_SHOWN_COMMITS = 10;
 const BUTTON_STYLE = { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 };
@@ -35,7 +36,7 @@ export function PluginDetails({
     <View style={{ padding: 12, gap: 6, maxWidth: 380 }}>
       <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{plugin.name}</Text>
       <Text style={{ color: muted, fontSize: 12 }}>
-        {plugin.id} · {SOURCE_LABELS[plugin.source]}
+        {plugin.source === "omp" ? "omp CLI" : plugin.id} · {SOURCE_LABELS[plugin.source]}
         {plugin.enabled ? "" : " · disabled"}
       </Text>
       {plugin.git ? (
@@ -111,6 +112,12 @@ function statusText(plugin: PluginEntry): string {
       const { current, latest } = plugin.managed;
       if (plugin.updateAvailable) return `Update available: ${revision(current)} → ${revision(latest)}`;
       return current === null ? "Up to date" : `Up to date (${revision(current)})`;
+    }
+    case "omp": {
+      const current = plugin.managed?.current ?? "unknown";
+      if (plugin.note !== null) return `omp ${current} ${plugin.note}`;
+      if (plugin.updateAvailable) return `Update available: ${current} → ${plugin.managed?.latest ?? "unknown"}`;
+      return plugin.checkedAt === null ? `omp ${current}; not checked yet` : `Up to date (${current})`;
     }
     case "git": {
       const { git } = plugin;

@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { spawnProcess } from "@getpaseo/plugin/server";
 import { CommandError, runCommand } from "./command";
 import { type ManagedOutcome, parsePluginList, parseUpdateOutcomes, resolvePaseoCli } from "./paseo-model";
@@ -9,6 +11,11 @@ const RELOAD_TIMEOUT_MS = 180_000;
 const CHECK_TIMEOUT_MS = 120_000;
 // Managed updates clone or download, build, and validate before swapping
 const UPDATE_TIMEOUT_MS = 600_000;
+
+/** Paseo's data directory, with config.json and plugins/sources.json: PASEO_HOME, which this process inherits, else ~/.paseo */
+export function paseoHomeDirectory(): string {
+  return process.env.PASEO_HOME || path.join(homedir(), ".paseo");
+}
 
 /**
  * Plugin management through the Paseo CLI, since the plugin SDK has none. The CLI inherits this
